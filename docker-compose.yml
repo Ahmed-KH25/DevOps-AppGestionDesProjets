@@ -1,0 +1,52 @@
+services:
+  mysql-db:
+    image: mysql:8.0
+    container_name: projets-mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: root123
+      MYSQL_DATABASE: projets_db
+    volumes:
+      - projets-mysql-data:/var/lib/mysql
+    networks:
+      - projets-net
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-proot123"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    image: projets-backend:1.0
+    container_name: projets-backend
+    restart: on-failure
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql-db:3306/projets_db?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&useSSL=false
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: root123
+    ports:
+      - "8086:8080"
+    depends_on:
+      mysql-db:
+        condition: service_healthy
+    networks:
+      - projets-net
+
+  frontend:
+    build: ./frontend
+    image: projets-frontend:1.0
+    container_name: projets-frontend
+    restart: always
+    ports:
+      - "8085:80"
+    depends_on:
+      - backend
+    networks:
+      - projets-net
+
+volumes:
+  projets-mysql-data:
+
+networks:
+  projets-net:
