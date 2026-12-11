@@ -6,6 +6,11 @@ pipeline {
         maven 'M3'
     }
 
+    // Declenchement automatique a chaque push GitHub (webhook)
+    triggers {
+        githubPush()
+    }
+
     environment {
         DOCKERHUB_USER = 'ahmedkh26'
         BACKEND_IMAGE  = "${DOCKERHUB_USER}/projets-backend"
@@ -19,10 +24,16 @@ pipeline {
             }
         }
 
-        stage('Compile') {
+        stage('Build & Tests backend') {
             steps {
                 dir('backend') {
-                    sh 'mvn compile'
+                    sh 'mvn -B clean verify'
+                }
+            }
+            post {
+                always {
+                    junit 'backend/target/surefire-reports/*.xml'
+                    archiveArtifacts artifacts: 'backend/target/site/jacoco/**', allowEmptyArchive: true
                 }
             }
         }
@@ -44,6 +55,23 @@ pipeline {
                     sh "docker push ${FRONTEND_IMAGE}:${BUILD_NUMBER}"
                     sh "docker push ${FRONTEND_IMAGE}:latest"
                 }
+            }
+        }
+
+        stage('Deploy Kubernetes') {
+            steps {
+                sh 'kubectl apply -f k8s/'
+                sh "kubectl set image deployment/backend backend=${BACKEND_IMAGE}:${BUILD_NUMBER}"
+                sh "kubectl set image deployment/frontend frontend=${FRONTEND_IMAGE}:${BUILD_NUMBER}"
+                sh 'kubectl rollout status deployment/backend --timeout=300s'
+                sh 'kubectl rollout status deployment/frontend --timeout=120s'
+            }
+        }
+
+        stage('Verification deploiement') {
+            steps {
+                sh 'kubectl get deployments,pods,svc'
+                sh 'kubectl exec deploy/frontend -- wget -qO- http://backend:8080/projet/all'
             }
         }
     }
